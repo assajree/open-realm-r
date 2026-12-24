@@ -91,3 +91,56 @@ Linux kernel evdev assigns indices in ascending keycode order:
 * `OpenGL: texture uploads RGBA=direct BGRA=direct (internal=0x80e1)`.
 * `Loading shaders succeeded.`, `1 joysticks were found.`
 * Successfully navigated main menu → Single Player → `Prologue01.w3m` (`Server initialized.`, `G_ClientBegin`).
+
+---
+
+## 5. R36H TUI Config Tool Standards (`tools/`, `NFSU2_Settings.sh`, `Sims_Config.sh`)
+
+Verified design standard for building a future `WC3_Config.sh` (following `/mnt/d/r36h/tools/AGENTS.md`, `NFSU2_Settings.sh`, and `Sims_Config.sh`):
+
+### 5.1 Architecture & Packaging
+* **Engine**: **Native Linux `dialog` on `/dev/tty1` + `gptokeyb`** (`/opt/inttools/gptokeyb`, `/usr/local/bin/gptokeyb`, or `PATH`). **Do NOT use or bundle `fb0_mirror`** (deprecated).
+* **Dual-Execution (Console + SSH)**:
+  * Detect SSH via `SSH_TTY`, `SSH_CLIENT`, or `SSH_CONNECTION`.
+  * On device (`IS_SSH=0`): `DIALOG_IN=/dev/tty1`, `DIALOG_OUT=/dev/tty1`, `export TERM=linux`, setfont `Lat7-TerminusBold20x10.psf.gz` (fallback `Lat7-Terminus16.psf.gz`), hide cursor (`\033c\e[?25l`), restore cursor on `cleanup()`.
+  * Over SSH (`IS_SSH=1`): `DIALOG_IN=/dev/stdin`, `DIALOG_OUT=/dev/stdout`.
+* **Root Auto-Escalation**:
+  ```bash
+  if [ "$(id -u)" -ne 0 ]; then
+      exec sudo -E "$0" "$@"
+  fi
+  ```
+* **Pure ASCII English + Unix LF (`\n`)**: All `.sh` UI strings must be 100% ASCII English with LF endings to prevent `/dev/tty1` framebuffer font corruption.
+* **Stem-Matching & Flat Layout**: Keep port launchers side-by-side in `/roms/ports/` (`wc3.sh`, `WC3_Config.sh`, `images/<Stem>-thumb.png` `512×512`). Never nest auxiliary `.sh` scripts inside subfolders (`playfe` scans `/roms/tools/` recursively).
+* **Single Source of Truth**: Locate the port dir dynamically across `$SCRIPT_DIR/openwarcraft3`, `/roms/ports/openwarcraft3`, `/roms2/ports/openwarcraft3`.
+
+### 5.2 Gamepad & `gptokeyb` Safety Invariants
+* **Orphan Cleanup**: Always run unconditional `pkill -9 -f "gptokeyb" 2>/dev/null || true` and `killall -9 gptokeyb 2>/dev/null || true` both **before launching** `gptokeyb` and inside `trap cleanup EXIT INT TERM HUP` (prevents duplicate uinput keyboards causing double-stepped menus).
+* **Explicit Target Name**: Pass `-1 "$TARGET_NAME"` where `TARGET_NAME` is the script basename (fallback to the fixed `.sh` name if invoked via `bash`/`sh`).
+* **Controller DB & `/dev/uinput`**: `chmod 666 /dev/uinput 2>/dev/null || true` and `export SDL_GAMECONTROLLERCONFIG_FILE="/opt/inttools/gamecontrollerdb.txt"`.
+* **Dynamic Frontend A/B Mapping**:
+  * **Priority 1 (`playfe`)**: `/home/ark/.config/playfe/playfe.cfg` → `swap_ab=true` (`A`=OK, `B`=Back) vs `false`/unset (`B`=OK, `A`=Back).
+  * **Priority 2 (`ArkOS`/ES)**: `/var/cache/Switch_AB` or `InvertButtons.*value="true"` in `/home/ark/.emulationstation/es_settings.cfg`.
+* **Standard `dialog` Controls**:
+  * `D-Pad Up/Down` = select item, `D-Pad Left/Right` = switch bottom button.
+  * `A`/`B` (`enter`) = execute selected bottom button; `X`/`Y` (`esc`) = Back (with `--defaultno --yesno` confirm-before-exit when on the Main Menu).
+  * **Always use `dialog --menu --default-item "$CUR"`** (never `--radiolist`, because `enter` submits the pre-checked default instead of the highlighted row).
+  * **Main Menu buttons**: 2 bottom buttons (`<Select>`, `<Exit>` — do not duplicate an `"Exit"` row in the list).
+  * **Sub-menu buttons**: 3 bottom buttons (`--ok-label "Select" --extra-button --extra-label "Back" --cancel-label "Exit"`).
+  * **Visual Polish (`DIALOGRC`)**: Set `tag_color = item_color`, `tag_selected_color = item_selected_color`, `tag_key_color = item_color`, `tag_key_selected_color = item_selected_color` in a temp `DIALOGRC` file cleaned up on exit.
+
+### 5.3 Action Completion, Feedback & Exit Lifecycle
+* **Slow Operations**: Display `dialog --infobox` (single-step ops) or `dialog --gauge` (multi-step progress, pipe `stdin` without `< "$DIALOG_IN"`) before blocking calls (`sync`, file copies, service commands) so the console never looks frozen.
+* **Exit Lifecycle by Tool Type**:
+  * **Install / Uninstall / Single-Config**: Show summary (`Press A or Enter to exit.`) and `exit 0`.
+  * **Multi-Config (e.g., `WC3_Config.sh`, `NFSU2_Settings.sh`, `Sims_Config.sh`)**: Show `Press A/B or Enter to continue.` and return to the Main Setup Menu; exit manually via `<Exit>` or `X`/`Y` confirm.
+  * **Instant-Feedback Toggle**: Apply immediately and refresh the menu without a blocking `msgbox`.
+* **Frontend Reload Ban**: Never run `systemctl restart playfe.service` or `emulationstation.service` inside menu-launched scripts. Always `exit 0` cleanly.
+
+### 5.4 Candidate Settings for Future `WC3_Config.sh`
+* Control Mode: `Free Cursor` (Left Stick = mouse, Right Stick = pan) vs `RTS Camera` (`cl_gamepad_free_cursor`)
+* Cursor Speed (`cl_gamepad_menu_cursor_speed`) & Camera Scroll Speed (`cl_camera_scroll_speed`)
+* A/B Button Layout (`cl_gamepad_nintendo`: `auto` / `0` / `1`)
+* Selection Limit (`wc3_selection_limit`: `12` classic / `24` modern)
+* Audio Driver (`alsa` / `auto`) & Maintenance (reset config, view/clear `run.log`)
+
