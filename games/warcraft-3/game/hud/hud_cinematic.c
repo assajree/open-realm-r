@@ -346,6 +346,7 @@ void UI_WriteCinematicLayer(edict_t *ent) {
     }
 
     if (has_dialogue) {
+        UI_SetText(hud.cinematic.CinematicDialogueText, "%s", ps->texts[PLAYERTEXT_DIALOGUE]);
         hud.cinematic.CinematicDialogueText->Stat = MAX_STATS + PLAYERTEXT_DIALOGUE;
         hud.cinematic.CinematicDialogueText->Font.Color = COLOR32_WHITE;
     }
