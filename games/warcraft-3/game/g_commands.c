@@ -486,24 +486,39 @@ bool G_UnitCanSpendResources(gameClient_t *client, edict_t const *ent) {
 }
 
 void G_UpdateClientSelections(void) {
-    FOR_LOOP(i, game.max_clients) {
-        gameClient_t *client = game.clients + i;
-        bool changed = false;
-        uint32_t bit = 1 << client->ps.number;
+    uint32_t counts[MAX_PLAYERS] = {0};
+    bool changed[MAX_PLAYERS] = {false};
+    uint32_t const nclients = MIN((uint32_t)game.max_clients, (uint32_t)MAX_PLAYERS);
+    uint32_t const limit = G_SelectionLimit();
+    uint32_t active_mask = 0;
 
-        /* Inspect the raw bit here rather than FOR_SELECTED_UNITS.  The latter
-         * deliberately hides dead/unselectable entities, while this pass must
-         * clear stale selection bits after visibility/selectability changes. */
-        uint32_t count = 0;
-        uint32_t const limit = G_SelectionLimit();
-        FILTER_EDICTS(ent, ent->selected & bit) {
+    FOR_LOOP(i, nclients) {
+        active_mask |= (1u << game.clients[i].ps.number);
+    }
+
+    /* Single pass over edicts instead of O(max_clients * num_edicts):
+     * 99%+ of edicts have selected == 0 and are skipped immediately. */
+    FOR_LOOP(e, globals.num_edicts) {
+        edict_t *ent = g_edicts + e;
+        if (!ent->inuse) continue;
+        uint32_t sel = ent->selected & active_mask;
+        if (!sel) continue;
+        FOR_LOOP(i, nclients) {
+            gameClient_t *client = game.clients + i;
+            uint32_t bit = 1u << client->ps.number;
+            if (!(sel & bit)) continue;
             if (!G_UnitCanBeSelected(client, ent)) {
                 G_DeselectEntity(client, ent);
-                changed = true;
+                changed[i] = true;
             } else {
-                count++;
+                counts[i]++;
             }
         }
+    }
+
+    FOR_LOOP(i, nclients) {
+        gameClient_t *client = game.clients + i;
+        uint32_t count = counts[i];
         /* A lowered cap trims by Warcraft selection priority, not by edict
          * index, so the Hero survives a 24 -> 12 switch ahead of its escort. */
         if (count > limit) {
@@ -516,7 +531,7 @@ void G_UpdateClientSelections(void) {
                 G_DeselectEntity(client, ent);
                 G_PublishEvent(ent, EVENT_PLAYER_UNIT_DESELECTED);
                 G_PublishEvent(ent, EVENT_UNIT_DESELECTED);
-                changed = true;
+                changed[i] = true;
             }
         }
         /* Consume the existing focus after collisions and fog; do not
@@ -526,7 +541,7 @@ void G_UpdateClientSelections(void) {
             G_UpdateTouchCamera(client, count && focus && *focus && *focus < globals.num_edicts
                                 ? g_edicts + *focus : NULL);
         }
-        if (!changed && !client->selection_dirty) {
+        if (!changed[i] && !client->selection_dirty) {
             continue;
         }
         G_SyncClientSelection(client);

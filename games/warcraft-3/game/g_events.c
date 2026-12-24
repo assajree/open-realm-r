@@ -505,9 +505,12 @@ void G_UnitEnteredWorld(edict_t *ent) {
 }
 
 void G_RunEntities(void) {
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = globals.edicts+i;
-        if (!ent->inuse) continue; /* freed edicts are memset and never re-sent; skip the per-frame clear */
+    uint32_t const num = globals.num_edicts;
+    edict_t *const edicts = globals.edicts;
+    /* Fuse pass 1 (pre-step settle/old_origin/sound) and skip empty slots in a single hot sweep. */
+    FOR_LOOP(i, num) {
+        edict_t *ent = edicts + i;
+        if (!ent->inuse) continue;
         if (ent->reposition_pending) G_SettleRepositionedUnit(ent);
         if (ent->enter_world_pending) {
             ent->enter_world_pending = false;
@@ -515,34 +518,39 @@ void G_RunEntities(void) {
         } else {
             ent->old_origin = ent->s.origin2;
         }
-        if (ent->sound && ent->sound->pending) {
-            G_PlaySound(NULL, ent, CHAN_VOICE | CHAN_OWNER | CHAN_RELIABLE, ent->sound->pending,
-                     G_SoundIndexVolume(ent->sound->pending), 0.0f, 0.0f);
-            ent->sound->pending = 0;
-        }
-        if (ent->sound && ent->sound->owner_pending) {
-            G_PlaySound(NULL, ent, CHAN_VOICE | CHAN_OWNER | CHAN_RELIABLE, ent->sound->owner_pending,
-                     G_SoundIndexVolume(ent->sound->owner_pending), 0.0f, 0.0f);
-            ent->sound->owner_pending = 0;
-        }
-        if (ent->sound && ent->sound->world_pending) {
-            G_PlaySound(NULL, ent, CHAN_VOICE, ent->sound->world_pending,
-                     G_SoundIndexVolume(ent->sound->world_pending), 1.0f, 0.0f);
-            ent->sound->world_pending = 0;
-            ent->sound->world_pending_event = EV_NONE;
+        if (ent->sound) {
+            if (ent->sound->pending) {
+                G_PlaySound(NULL, ent, CHAN_VOICE | CHAN_OWNER | CHAN_RELIABLE, ent->sound->pending,
+                         G_SoundIndexVolume(ent->sound->pending), 0.0f, 0.0f);
+                ent->sound->pending = 0;
+            }
+            if (ent->sound->owner_pending) {
+                G_PlaySound(NULL, ent, CHAN_VOICE | CHAN_OWNER | CHAN_RELIABLE, ent->sound->owner_pending,
+                         G_SoundIndexVolume(ent->sound->owner_pending), 0.0f, 0.0f);
+                ent->sound->owner_pending = 0;
+            }
+            if (ent->sound->world_pending) {
+                G_PlaySound(NULL, ent, CHAN_VOICE, ent->sound->world_pending,
+                         G_SoundIndexVolume(ent->sound->world_pending), 1.0f, 0.0f);
+                ent->sound->world_pending = 0;
+                ent->sound->world_pending_event = EV_NONE;
+            }
         }
     }
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = globals.edicts+i;
+    FOR_LOOP(i, num) {
+        edict_t *ent = edicts + i;
         if (!ent->inuse) continue;
+        /* Fast-skip inert static destructables that have no think, move, or order. */
+        if (!(ent->s.flags & EF_UNIT) && !ent->think && !ent->currentmove && !ent->orders)
+            continue;
         G_RunEntity(ent);
     }
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = globals.edicts+i;
-        if (!ent->inuse) continue;
-        if (!G_UnitIsWorldActive(ent)) continue;
+    FOR_LOOP(i, num) {
+        edict_t *ent = edicts + i;
+        if (!ent->inuse || !(ent->s.flags & EF_UNIT)) continue;
         if (!memcmp(&ent->old_origin, &ent->s.origin2, sizeof(vec2_t)))
             continue;
+        if (!G_UnitIsWorldActive(ent)) continue;
         G_TouchTriggers(ent);
     }
 }

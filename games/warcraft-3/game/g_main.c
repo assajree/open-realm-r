@@ -1985,9 +1985,23 @@ void G_RequestCampaignSelect(void) {
  * Skipped until the first map has been started; on the very first frame after
  * a map loads, the JASS "main" function is invoked to run map initialization
  * triggers. */
+static double r36h_now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec * 1e-6;
+}
+
 static void G_RunFrame(void) {
     int path_work_budget = WC3_PATH_WORK_BUDGET;
     cstring_t path_work_value;
+    static int r36h_prof = -1;
+    static uint32_t r36h_frames = 0;
+    static double r36h_t[8] = {0};
+    if (r36h_prof < 0) {
+        const char *env = getenv("R36H_GRUN_LOG");
+        r36h_prof = (env && env[0] == '1') ? 1 : 0;
+    }
+    double t0 = r36h_prof ? r36h_now_ms() : 0.0, t1;
 
     /* A completed match can never resume gameplay, even if an external
      * pause owner releases the server scheduler before the deferred menu
@@ -2017,11 +2031,14 @@ static void G_RunFrame(void) {
      * boundary, so consume the newly published terminal result event before
      * this becomes the last simulation frame. */
     G_DrainPausedResultEvents();
+    if (r36h_prof) { t1 = r36h_now_ms(); r36h_t[0] += t1 - t0; t0 = t1; }
     G_BotRunFrame();
+    if (r36h_prof) { t1 = r36h_now_ms(); r36h_t[1] += t1 - t0; t0 = t1; }
 
     G_RunClients();
 
     G_RunEntities();
+    if (r36h_prof) { t1 = r36h_now_ms(); r36h_t[2] += t1 - t0; t0 = t1; }
 
     /* The client needs only this recipient-safe activity bit for the gamepad
      * bulk-select filter; do not replicate a unit's target or order details. */
@@ -2051,6 +2068,7 @@ static void G_RunFrame(void) {
         path_work_budget = atoi(path_work_value);
     path_work_budget = MAX(256, MIN(path_work_budget, 65536));
     CM_ProcessPathJobs((uint32_t)path_work_budget);
+    if (r36h_prof) { t1 = r36h_now_ms(); r36h_t[3] += t1 - t0; t0 = t1; }
 
     G_UpdateClientCommandCards();
 
@@ -2065,13 +2083,28 @@ static void G_RunFrame(void) {
      * This gives victory/defeat event handlers a chance to enter cinematic mode
      * first; the overlay is emitted once that cinematic has returned to gameplay. */
     UI_FlushPendingGameResults();
+    if (r36h_prof) { t1 = r36h_now_ms(); r36h_t[4] += t1 - t0; t0 = t1; }
 
     G_SolveCollisions();
+    if (r36h_prof) { t1 = r36h_now_ms(); r36h_t[5] += t1 - t0; t0 = t1; }
     G_RunDeferredFrees();
     G_RunConsumedItemFrees();
     G_FowUpdate();
+    if (r36h_prof) { t1 = r36h_now_ms(); r36h_t[6] += t1 - t0; t0 = t1; }
     G_UpdateClientSelections();
     G_FowSendDeltas();
+    if (r36h_prof) {
+        t1 = r36h_now_ms(); r36h_t[7] += t1 - t0;
+        if (++r36h_frames >= 12) {
+            double f = (double)r36h_frames;
+            fprintf(stderr, "[GRUN] jass=%.1f bot=%.1f ents=%.1f path=%.1f ui=%.1f coll=%.1f fow=%.1f tail=%.1f edicts=%d\n",
+                r36h_t[0]/f, r36h_t[1]/f, r36h_t[2]/f, r36h_t[3]/f,
+                r36h_t[4]/f, r36h_t[5]/f, r36h_t[6]/f, r36h_t[7]/f,
+                globals.num_edicts);
+            memset(r36h_t, 0, sizeof(r36h_t));
+            r36h_frames = 0;
+        }
+    }
     /* Optional live-map diagnostic: walk the player Hero, save, load, compare. */
     G_HeroSaveLoadAuditFrame();
     /* The VM callback stack is quiescent here. A restored snapshot must not
