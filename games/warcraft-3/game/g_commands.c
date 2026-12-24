@@ -2327,6 +2327,11 @@ static void G_PublishEndCinematicForHumans(edict_t *clent, bool debug_log) {
                 (unsigned)G_Time());
     }
     G_PublishEvent(clent, EVENT_PLAYER_END_CINEMATIC);
+    /* Ensure HUD layers (Hero shortcuts, subtitles, command card) are restored
+     * if a campaign script (e.g. Prologue01 1.26a) fails to clear cinematic flags. */
+    if (clent->client && clent->client->ps.client_ui_state == CLIENT_UI_CINEMATIC) {
+        UI_ShowInterface(clent, true, 0.0f);
+    }
     if (!level.mapinfo) return;
 
     FOR_LOOP(i, game.max_clients) {

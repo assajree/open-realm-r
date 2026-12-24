@@ -2485,6 +2485,22 @@ void SCR_DrawLayout(void) {
     FOR_LOOP(pass, 2) FOR_LOOP(layer, MAX_LAYOUT_LAYERS) {
         uint32_t flags = cl.playerstate.uiflags;
         if ((layer >= LAYER_GAME_0) != (pass == 0)) continue;
+        if (layer == LAYER_UNIT_SHORTCUTS) {
+            static int ui_log = -1;
+            static uint32_t last_flags = 0xffffffffu;
+            static handle_t last_layout = 0;
+            if (ui_log < 0) {
+                const char *env = getenv("R36H_UI_LOG");
+                ui_log = (env && env[0] == '1') ? 1 : 0;
+            }
+            if (ui_log && (flags != last_flags || layout_layers[layer] != last_layout)) {
+                fprintf(stderr, "[UI_SHORTCUTS] layer=%d pass=%d uiflags=0x%x hidden_bit=%d layout_ptr=%p ui_state=%d\n",
+                        (int)layer, (int)pass, (unsigned)flags, !!((1 << layer) & flags),
+                        (void *)layout_layers[layer], (int)cl.playerstate.client_ui_state);
+                last_flags = flags;
+                last_layout = layout_layers[layer];
+            }
+        }
         if (layer == LAYER_LOADING) continue;
         if (layer == LAYER_WORLD_HOVER && CL_EntityOverlayAllHeld()) continue;
         if (layer == LAYER_CLIENT_MESSAGE && !CL_ChatActive()) continue;
