@@ -1,5 +1,7 @@
 # OpenWarcraft Agent Guide
 
+> R36H / R36S (`r36h-port`) rules and hardware findings: see [AGENTS_R36H.md](AGENTS_R36H.md) and [R36H_KNOWLEDGE.md](R36H_KNOWLEDGE.md).
+
 ## Project Context
 
 This codebase is inspired by **Quake 2** (id Software). The developer is deeply familiar with Quake 2's architecture and source code. **Quake 2 is the primary reference** for all lifecycle, state communication, UI control, movement, and entity patterns. Use **Quake 3** as a secondary reference for features Q2 lacks, such as client-side UI libraries or renderer module separation.
