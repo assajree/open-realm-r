@@ -296,7 +296,7 @@ static float CL_GamepadAxis(int16_t raw) {
 }
 
 static void CL_GamepadCenterCursor(void) {
-    if (CL_GamepadModal()) return;
+    if (CL_GamepadModal() || Cvar_Integer("cl_gamepad_free_cursor", 0)) return;
     size2_t const win = re.GetWindowSize();
     if (win.width <= 0 || win.height <= 0) return;
     /* The viewport is bottom-left-origin in normalized render coordinates,
@@ -959,7 +959,13 @@ static void CL_GamepadRole(int button, bool down, uint32_t ts) {
         case SDL_CONTROLLER_BUTTON_RIGHTSTICK:
             CL_GamepadRightStick(down);
             break;
-        case SDL_CONTROLLER_BUTTON_LEFTSTICK: break;
+        case SDL_CONTROLLER_BUTTON_LEFTSTICK:
+            if (down) {
+                int const next = !Cvar_Integer("cl_gamepad_free_cursor", 0);
+                Cvar_SetValue("cl_gamepad_free_cursor", (float)next);
+                fprintf(stderr, "gamepad: free_cursor=%d\n", next);
+            }
+            break;
         case SDL_CONTROLLER_BUTTON_START:
             if (gamepad.start == down) break;
             gamepad.start = down;
@@ -1288,6 +1294,18 @@ static void CL_GamepadFrame(float dt) {
     if (!CL_GameplayInputReady() && !SCR_GamepadRadialActive()) return;
     CL_GamepadPaintFrame();
     if (dt > 0) {
+        if (Cvar_Integer("cl_gamepad_free_cursor", 0)) {
+            float speed = Cvar_Value("cl_gamepad_menu_cursor_speed", 600);
+            if (!gamepad.y && !SCR_GamepadRadialActive() && !gamepad.left_stick_neutral_required &&
+                (gamepad.lx || gamepad.ly)) {
+                size2_t const win = re.GetWindowSize();
+                mouse.origin.x = MIN(win.width - 1.0f, MAX(0.0f, mouse.origin.x + gamepad.lx * dt * speed));
+                mouse.origin.y = MIN(win.height - 1.0f, MAX(0.0f, mouse.origin.y + gamepad.ly * dt * speed));
+                CL_UpdateHover(mouse.origin.x, mouse.origin.y);
+                CL_GamepadDispatchPointer(SDL_MOUSEMOTION, 0, (int)mouse.origin.x, (int)mouse.origin.y);
+            }
+            return;
+        }
         /* Coalesce analog zoom changes; avoid sending one tiny camera packet
          * every display frame while the stick is held off centre. */
         if (!SCR_GamepadRadialActive())
@@ -2098,8 +2116,10 @@ static void CL_ScrollFrame(void) {
         !SCR_GamepadRadialActive()) {
         float const pan_scale = gamepad.lb && !gamepad.status_panel_mode && !gamepad.build_queue_mode
             ? Cvar_Value("cl_gamepad_fast_pan_multiplier", 5.0f) : 1.0f;
-        dx += gamepad.lx * pan_scale;
-        dy -= gamepad.ly * pan_scale; /* SDL positive Y is down; game north is positive Y. */
+        float const pan_x = Cvar_Integer("cl_gamepad_free_cursor", 0) ? gamepad.rx : gamepad.lx;
+        float const pan_y = Cvar_Integer("cl_gamepad_free_cursor", 0) ? gamepad.ry : gamepad.ly;
+        dx += pan_x * pan_scale;
+        dy -= pan_y * pan_scale; /* SDL positive Y is down; game north is positive Y. */
     }
 
 
@@ -3002,6 +3022,7 @@ void CL_InitInput(void) {
     Cvar_Get("cl_gamepad_paint_radius", "72", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_zoom_rate", "3.0", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_menu_cursor_speed", "600", CVAR_ARCHIVE);
+    Cvar_Get("cl_gamepad_free_cursor", "0", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_fast_pan_multiplier", "5.0", CVAR_ARCHIVE);
     FOR_LOOP(i, sizeof(gamepad_action_cvars) / sizeof(gamepad_action_cvars[0]))
         Cvar_Get(gamepad_action_cvars[i], "", CVAR_ARCHIVE);
