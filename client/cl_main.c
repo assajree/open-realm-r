@@ -1925,8 +1925,48 @@ void CL_FramePrepare(uint32_t msec) {
     }
 }
 
+static void R36H_LogPerfSample(void) {
+    static int enabled = -1;
+    static uint32_t last_ms = 0, frames = 0;
+    if (enabled < 0) {
+        const char *env = getenv("R36H_FPS_LOG");
+        enabled = (env && env[0] == '1') ? 1 : 0;
+    }
+    if (!enabled) return;
+    uint32_t const now = SDL_GetTicks();
+    if (last_ms == 0) { last_ms = now; return; }
+    frames++;
+    uint32_t const elapsed = now - last_ms;
+    if (elapsed < 2000) return;
+    float const fps = (float)frames * 1000.0f / (float)elapsed;
+    long rss_kb = -1;
+#ifdef __linux__
+    FILE *fp = fopen("/proc/self/status", "r");
+    if (fp) {
+        char line[128];
+        while (fgets(line, sizeof(line), fp)) {
+            if (strncmp(line, "VmRSS:", 6) == 0) {
+                sscanf(line + 6, "%ld", &rss_kb);
+                break;
+            }
+        }
+        fclose(fp);
+    }
+#endif
+    if (rss_kb >= 0) {
+        fprintf(stderr, "[R36H] fps=%.1f rss=%.1fMiB frames=%u elapsed=%ums\n",
+                fps, (double)rss_kb / 1024.0, frames, elapsed);
+    } else {
+        fprintf(stderr, "[R36H] fps=%.1f frames=%u elapsed=%ums\n",
+                fps, frames, elapsed);
+    }
+    last_ms = now;
+    frames = 0;
+}
+
 void CL_FrameRender(uint32_t msec) {
     SCR_UpdateScreen(msec);
+    R36H_LogPerfSample();
 }
 
 void CL_Frame(uint32_t msec) {
