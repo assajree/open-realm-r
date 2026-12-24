@@ -53,3 +53,20 @@ This document defines the R36H-specific operational rules and guardrails for the
   * `SDL video driver is "KMSDRM"`
   * `GL_RENDERER: Mali-G31` and `GL_VERSION: OpenGL ES 3.x`
   * Direct texture uploads (`RGBA=direct BGRA=direct`) and shader compilation success.
+
+### SSH-Driven KMSDRM Test Workflow (Distinct from Menu-Launched Scripts)
+* **Menu-launched scripts (`ports/*.sh`)**: Still **never** call `systemctl restart/stop playfe.service` (causes 90s systemd cgroup deadlock).
+* **External SSH test runs** (e.g., `scripts/r36h_run_map.py`): Never launch a KMSDRM game on top of an active `playfe.service` (causes DRM master, audio, and input contention). Always wrap with `trap` so `playfe.service` restarts automatically on exit:
+  ```bash
+  trap 'echo ark | sudo -S systemctl start playfe.service >/dev/null 2>&1' EXIT INT TERM
+  sudo systemctl stop playfe.service
+  sleep 1
+  env R36H_UI_LOG=1 /roms/ports/wc3.sh +map "Maps/Campaign/Prologue01.w3m"
+  ```
+
+### `GO-Super Gamepad` SDL2 Mapping & `Vol+` Hardware Quirk
+* SDL2's built-in mapping for `GO-Super Gamepad` (`1900bb3e4b4800000011000000010000`) on `playOS` **omits `back`, `start`, `leftstick`, and `rightstick`**. Always export `SDL_GAMECONTROLLERCONFIG` with `back:b12,start:b13,leftstick:b14,rightstick:b15` in `ports/wc3.sh`.
+* **Verified Quirk:** On this R36H unit, pressing **Volume Up (`Vol+`)** triggers **`b15`** (`rightstick`). Avoid binding critical gameplay actions to `rightstick` without re-verifying raw evdev button codes.
+
+### NTFS Search Hygiene
+* Never run unbounded `find` over `/mnt/d/r36h/<project>` (slow NTFS traversal over `target/`/`build/`). Always scope to targeted subdirectories (e.g., `ports/`, `client/`, `games/warcraft-3/`).

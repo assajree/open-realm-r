@@ -144,3 +144,31 @@ Verified design standard for building a future `WC3_Config.sh` (following `/mnt/
 * Selection Limit (`wc3_selection_limit`: `12` classic / `24` modern)
 * Audio Driver (`alsa` / `auto`) & Maintenance (reset config, view/clear `run.log`)
 
+---
+
+## 6. Verified `openwarcraft3` Benchmarks & 1.26a Campaign Findings (2026-12-24)
+
+### 6.1 Empirical FPS & RAM on `playos.local` (`640×480@60`, `Mali-G31 GLES 3.2`)
+| Mode / Map | FPS | `prep` | `render` | `VmRSS` |
+| :--- | :---: | :---: | :---: | :---: |
+| Main Menu | `41.6 – 52.4` | — | — | `107 – 116 MiB` |
+| Skirmish (normal map) | `21.3 – 23.6` | `0.3 ms` | `40.0 ms` | `~527.5 MiB` |
+| Campaign `Human01.w3m` (`default` gfx) | `15.0 – 16.4` | `0.6 – 2.9 ms` | `42.0 – 43.9 ms` | `~438.9 MiB` |
+| Campaign `Prologue01.w3m` (baseline) | `5.4` | `3.0 ms` | `78 ms` | `454.9 MiB` |
+| Campaign `Prologue01.w3m` (`759e5ec` + `d6f15c0`) | **`8.6 – 9.3`** (`+72%`) | `2.1 ms` | `58 – 60 ms` | `~453 MiB` |
+
+### 6.2 Measured Server Bottlenecks (`Prologue01.w3m`, `5,684` edicts)
+* `G_UpdateClientSelections()`: **`22.5 ms → 1.4 ms`** (`16×` faster after single-pass rewrite in `759e5ec`).
+* `SV_BuildClientFrame()`: **`25.13 ms → 15.45 ms`** (`num_ents: 1024 → 76`, `avg_bytes: 10,326 → 864 B` after distant static-prop fast-skip & avoiding `entityState_t` copies in `d6f15c0`).
+* Remaining hotspots: `G_RunEntities()` (`~29.0 ms`), `SV_WriteFrameToClient()` / `G_WriteClientDatagram()` (`~15.9 ms`).
+* `com_server_worker=1` stays `async=0` during cutscenes because `CL_LocalServerWorkerReady()` requires `client_ui_state == CLIENT_UI_GAME`.
+
+### 6.3 Observed Patch 1.26a Campaign Gaps
+* Both `Prologue01.w3m` and `Human01.w3m` enter `CLIENT_UI_CINEMATIC` (`ui_state=2`, `uiflags=0xfffffffb`) with a blank cinematic subtitle bar; pressing `Select` (`ESC`) restores HUD (`uiflags=0x4`, `hidden_bit=0`) after `2fb0f00`.
+* `Human01.w3m` also exhibited Hero/unit pathfinding collisions (`hero stuck on soldiers`).
+* `Prologue01.w3m` camera snaps back when cutscene JASS timers/pans continue after forcing `UI_ShowInterface(true)`.
+
+### 6.4 Tooling Notes
+* **`image-generator` reference images**: Copy uploaded images from hidden `.user_uploaded/` into a normal artifact path (e.g., `<artifactDir>/ref_wc3.jpg`) before invoking `image-generator`.
+* **Host Python `pty` helper**: `sshpass` is not installed on the Linux Mint host; use `scripts/r36h_run_map.py` (stdlib `pty` + `ssh`). Avoid `\"` inside Python `<3.12` f-string expressions.
+
