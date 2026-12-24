@@ -27,7 +27,7 @@ if [ ! -f "${GAMEDATA_DIR}/war3.mpq" ] && [ ! -f "${GAMEDATA_DIR}/War3.mpq" ]; t
 fi
 
 # Defaults (overridden by optional r36h.cfg created via WC3_Config.sh).
-WC3_GFX_PRESET="low"
+WC3_GFX_PRESET="default"
 WC3_FREE_CURSOR="1"
 WC3_CURSOR_SPEED="380"
 WC3_SCROLL_SPEED="1400"
@@ -87,6 +87,10 @@ fi
 
 GFX_ARGS=()
 case "${WC3_GFX_PRESET}" in
+    default)
+        # Keep original open-realm upstream graphics defaults unchanged.
+        GFX_ARGS=()
+        ;;
     low)
         GFX_ARGS=(
             +set r_unit_shadows 0
