@@ -24,3 +24,4 @@ __pycache__/
 eos.cfg
 dist-scripts/flathub/eos-release.yml
 /reference
+dist/
