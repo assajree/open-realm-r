@@ -25,7 +25,7 @@ docker run --rm \
         export CPATH='/usr/include/aarch64-linux-gnu:/usr/include:/usr/include/SDL2'
         make -j\"\$(nproc)\" \
             -o renderer/conchars_sysfont.h \
-            CC='aarch64-linux-gnu-gcc -mcpu=cortex-a35 -mtune=cortex-a35' \
+            CC='aarch64-linux-gnu-gcc -mcpu=cortex-a35 -mtune=cortex-a35 -DBZ_EXPERIMENTAL_SERVER_WORKER=1' \
             BUILD=${BUILD_MODE} \
             GL_BACKEND=gles3 \
             MSAA=0 \

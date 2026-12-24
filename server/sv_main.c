@@ -267,9 +267,33 @@ void SV_QueuePendingConfigStrings(void) {
 
 void SV_SendClientDatagram(client_t *client) {
     uint32_t bytes;
+    static int sv_prof = -1;
+    static uint32_t sv_frames = 0;
+    static uint64_t t_build = 0, t_write = 0, bytes_sum = 0;
+    if (sv_prof < 0) {
+        const char *env = getenv("R36H_SV_LOG");
+        sv_prof = (env && env[0] == '1') ? 1 : 0;
+    }
     /* A modem still draining the last snapshot skips this one; the next delta is against what it acknowledged. */
     if (SV_ClientLinkBusy(client)) {
         bytes = Netchan_Transmit(NS_SERVER, &client->netchan);
+    } else if (sv_prof) {
+        uint64_t a = SDL_GetPerformanceCounter();
+        SV_BuildClientFrame(client);
+        uint64_t b = SDL_GetPerformanceCounter();
+        bytes = SV_WriteFrameToClient(client);
+        uint64_t c = SDL_GetPerformanceCounter();
+        t_build += b - a;
+        t_write += c - b;
+        bytes_sum += bytes;
+        if (++sv_frames >= 12) {
+            double ms = 1000.0 / (double)SDL_GetPerformanceFrequency() / (double)sv_frames;
+            fprintf(stderr, "[SV_DGRAM] build=%.2fms write=%.2fms avg_bytes=%.0f num_ents=%u\n",
+                    (double)t_build * ms, (double)t_write * ms,
+                    (double)bytes_sum / (double)sv_frames,
+                    client->frames[(client->built_frames - 1) & UPDATE_MASK].num_entities);
+            sv_frames = 0; t_build = 0; t_write = 0; bytes_sum = 0;
+        }
     } else {
         SV_BuildClientFrame(client);
         bytes = SV_WriteFrameToClient(client);

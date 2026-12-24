@@ -83,13 +83,14 @@ static bool SV_CandidateWorse(visibleEntityCandidate_t const *a, visibleEntityCa
 /* Keep the worst retained candidate at the root so overflow replacement is logarithmic. */
 static void SV_AddVisibleEntityCandidate(visibleEntityCandidate_t *candidates,
                                          int *num_candidates,
+                                         int max_candidates,
                                          edict_t *edict,
                                          float score,
                                          bool priority,
                                          bool near_world)
 {
     visibleEntityCandidate_t candidate = { edict, score, priority, near_world };
-    if (*num_candidates < MAX_PACKET_ENTITIES) {
+    if (*num_candidates < max_candidates) {
         int index = (*num_candidates)++;
         candidates[index] = candidate;
         while (index > 0) {
@@ -133,6 +134,9 @@ void SV_BuildClientFrame(client_t *client) {
     /* Keep the per-client, per-frame candidate workspace off the stack. */
     static visibleEntityCandidate_t candidates[MAX_PACKET_ENTITIES];
     int num_candidates = 0;
+    int max_candidates = Cvar_Integer("sv_max_packet_entities", MAX_PACKET_ENTITIES);
+    if (max_candidates < 64) max_candidates = 64;
+    if (max_candidates > MAX_PACKET_ENTITIES) max_candidates = MAX_PACKET_ENTITIES;
 #ifdef WOW
     int first_entity = 0;
 #else
@@ -204,7 +208,7 @@ void SV_BuildClientFrame(client_t *client) {
             bool const near_world = owned || (!priority &&
                 fabs(edict->s.origin.x - clent->client->ps.vieworigin.x) <= SNAPSHOT_NEAR_ENTITY_DISTANCE &&
                 fabs(edict->s.origin.y - clent->client->ps.vieworigin.y) <= SNAPSHOT_NEAR_ENTITY_DISTANCE);
-            SV_AddVisibleEntityCandidate(candidates, &num_candidates, edict,
+            SV_AddVisibleEntityCandidate(candidates, &num_candidates, max_candidates, edict,
                                          SV_ClientEntityVisibilityScore(client, edict), priority, near_world);
         }
     }
@@ -273,7 +277,8 @@ void SV_EmitPacketEntities(clientFrame_t const *from, clientFrame_t const *to, s
                         (unsigned)newent->class_id);
                 changed++;
             }
-            MSG_WriteDeltaEntity(msg, oldent, newent, false);
+            if (memcmp(oldent, newent, sizeof(*oldent)) != 0)
+                MSG_WriteDeltaEntity(msg, oldent, newent, false);
             oldindex++;
             newindex++;
             continue;
