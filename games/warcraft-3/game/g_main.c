@@ -2626,13 +2626,14 @@ static bool G_CanSeeSnapshotEntity(uint32_t player, edict_t const *ent) {
 }
 
 static bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
-    entityState_t state;
-    if (!ent) return false;
-    state = ent->s;
-    if ((state.renderfx & RF_HIDDEN) && S_UnitUsesInvisibilityRenderFlag(ent) &&
-        !S_UnitIsInvisibleToPlayer(ent, player))
+    if (!ent || !(ent->s.flags & EF_UNIT)) return false;
+    if ((ent->s.renderfx & RF_HIDDEN) && S_UnitUsesInvisibilityRenderFlag(ent) &&
+        !S_UnitIsInvisibleToPlayer(ent, player)) {
+        entityState_t state = ent->s;
         state.renderfx &= ~RF_HIDDEN;
-    return G_WC3_MinimapMarkerForEntity(ent, &state) != WC3_MINIMAP_CONTACT_NONE;
+        return G_WC3_MinimapMarkerForEntity(ent, &state) != WC3_MINIMAP_CONTACT_NONE;
+    }
+    return G_WC3_MinimapMarkerForEntity(ent, &ent->s) != WC3_MINIMAP_CONTACT_NONE;
 }
 
 /* Selection voices are local feedback; suppress them in snapshots for clients

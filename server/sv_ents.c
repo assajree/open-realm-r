@@ -184,6 +184,14 @@ void SV_BuildClientFrame(client_t *client) {
 #endif
             continue;
         }
+        bool const is_unit = (edict->s.flags & EF_UNIT) != 0;
+        bool const owned = edict->s.player == clent->client->ps.number;
+        float const vdx = fabsf(edict->s.origin.x - clent->client->ps.vieworigin.x);
+        float const vdy = fabsf(edict->s.origin.y - clent->client->ps.vieworigin.y);
+        bool const near_world = owned || (vdx <= SNAPSHOT_NEAR_ENTITY_DISTANCE && vdy <= SNAPSHOT_NEAR_ENTITY_DISTANCE);
+        /* Fast-skip distant static props/destructables before crossing into game FOW. */
+        if (!is_unit && !owned && !near_world && !edict->s.sound && !edict->s.event && index > ge->max_clients)
+            continue;
         if (!SV_CanClientSeeEntity(client, edict) && index > ge->max_clients) {
 #ifdef WC3_DEBUG_MINING
             if (mining_entity) fprintf(stderr, "WC3_MINING snapshot-skip client=%d ent=%d reason=out-of-view "
@@ -202,14 +210,10 @@ void SV_BuildClientFrame(client_t *client) {
                                        edict->s.origin.x, edict->s.origin.y);
 #endif
         {
-            bool const priority = ge->IsSnapshotPriorityEntity &&
+            bool const priority = is_unit && ge->IsSnapshotPriorityEntity &&
                 ge->IsSnapshotPriorityEntity(clent->client->ps.number, edict);
-            bool const owned = edict->s.player == clent->client->ps.number;
-            bool const near_world = owned || (!priority &&
-                fabs(edict->s.origin.x - clent->client->ps.vieworigin.x) <= SNAPSHOT_NEAR_ENTITY_DISTANCE &&
-                fabs(edict->s.origin.y - clent->client->ps.vieworigin.y) <= SNAPSHOT_NEAR_ENTITY_DISTANCE);
             SV_AddVisibleEntityCandidate(candidates, &num_candidates, max_candidates, edict,
-                                         SV_ClientEntityVisibilityScore(client, edict), priority, near_world);
+                                         SV_ClientEntityVisibilityScore(client, edict), priority, near_world && !priority);
         }
     }
 
