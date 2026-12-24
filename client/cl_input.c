@@ -971,6 +971,10 @@ static void CL_GamepadRole(int button, bool down, uint32_t ts) {
             gamepad.lb_used = false;
             break;
         case SDL_CONTROLLER_BUTTON_RIGHTSTICK:
+            if (Cvar_Integer("cl_gamepad_free_cursor", 0)) {
+                if (down) Cmd_ExecuteString("cmd herokey 0");
+                break;
+            }
             CL_GamepadRightStick(down);
             break;
         case SDL_CONTROLLER_BUTTON_LEFTSTICK:
