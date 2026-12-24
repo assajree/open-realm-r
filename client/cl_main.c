@@ -1925,20 +1925,28 @@ void CL_FramePrepare(uint32_t msec) {
     }
 }
 
-static void R36H_LogPerfSample(void) {
+static uint32_t r36h_prep_ms_sum = 0, r36h_render_ms_sum = 0;
+
+static int R36H_PerfLogEnabled(void) {
     static int enabled = -1;
-    static uint32_t last_ms = 0, frames = 0;
     if (enabled < 0) {
         const char *env = getenv("R36H_FPS_LOG");
         enabled = (env && env[0] == '1') ? 1 : 0;
     }
-    if (!enabled) return;
+    return enabled;
+}
+
+static void R36H_LogPerfSample(void) {
+    static uint32_t last_ms = 0, frames = 0;
+    if (!R36H_PerfLogEnabled()) return;
     uint32_t const now = SDL_GetTicks();
     if (last_ms == 0) { last_ms = now; return; }
     frames++;
     uint32_t const elapsed = now - last_ms;
     if (elapsed < 2000) return;
     float const fps = (float)frames * 1000.0f / (float)elapsed;
+    float const avg_prep = (float)r36h_prep_ms_sum / (float)frames;
+    float const avg_render = (float)r36h_render_ms_sum / (float)frames;
     long rss_kb = -1;
 #ifdef __linux__
     FILE *fp = fopen("/proc/self/status", "r");
@@ -1954,22 +1962,37 @@ static void R36H_LogPerfSample(void) {
     }
 #endif
     if (rss_kb >= 0) {
-        fprintf(stderr, "[R36H] fps=%.1f rss=%.1fMiB frames=%u elapsed=%ums\n",
-                fps, (double)rss_kb / 1024.0, frames, elapsed);
+        fprintf(stderr, "[R36H] fps=%.1f prep=%.1fms render=%.1fms rss=%.1fMiB frames=%u\n",
+                fps, avg_prep, avg_render, (double)rss_kb / 1024.0, frames);
     } else {
-        fprintf(stderr, "[R36H] fps=%.1f frames=%u elapsed=%ums\n",
-                fps, frames, elapsed);
+        fprintf(stderr, "[R36H] fps=%.1f prep=%.1fms render=%.1fms frames=%u\n",
+                fps, avg_prep, avg_render, frames);
     }
     last_ms = now;
     frames = 0;
+    r36h_prep_ms_sum = 0;
+    r36h_render_ms_sum = 0;
 }
 
 void CL_FrameRender(uint32_t msec) {
+    if (R36H_PerfLogEnabled()) {
+        uint32_t const t0 = SDL_GetTicks();
+        SCR_UpdateScreen(msec);
+        r36h_render_ms_sum += SDL_GetTicks() - t0;
+        R36H_LogPerfSample();
+        return;
+    }
     SCR_UpdateScreen(msec);
-    R36H_LogPerfSample();
 }
 
 void CL_Frame(uint32_t msec) {
+    if (R36H_PerfLogEnabled()) {
+        uint32_t const t0 = SDL_GetTicks();
+        CL_FramePrepare(msec);
+        r36h_prep_ms_sum += SDL_GetTicks() - t0;
+        CL_FrameRender(msec);
+        return;
+    }
     CL_FramePrepare(msec);
     CL_FrameRender(msec);
 }

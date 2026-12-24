@@ -847,8 +847,22 @@ static void CL_GamepadRole(int button, bool down, uint32_t ts) {
                 }
             }
             break;
-        case SDL_CONTROLLER_BUTTON_A: CL_GamepadFaceA(down, ts); break;
-        case SDL_CONTROLLER_BUTTON_B: CL_GamepadFaceB(down, ts); break;
+        case SDL_CONTROLLER_BUTTON_A:
+            if (Cvar_Integer("cl_gamepad_free_cursor", 0) && !CL_GamepadModal()) {
+                CL_GamepadDispatchPointer(down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP,
+                                          SDL_BUTTON_LEFT, (int)mouse.origin.x, (int)mouse.origin.y);
+                break;
+            }
+            CL_GamepadFaceA(down, ts);
+            break;
+        case SDL_CONTROLLER_BUTTON_B:
+            if (Cvar_Integer("cl_gamepad_free_cursor", 0) && !CL_GamepadModal()) {
+                CL_GamepadDispatchPointer(down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP,
+                                          SDL_BUTTON_RIGHT, (int)mouse.origin.x, (int)mouse.origin.y);
+                break;
+            }
+            CL_GamepadFaceB(down, ts);
+            break;
         case SDL_CONTROLLER_BUTTON_X: CL_GamepadFaceX(down); break;
         case SDL_CONTROLLER_BUTTON_Y:
             if (gamepad.y == down) break;
