@@ -27,11 +27,12 @@ if [ ! -f "${GAMEDATA_DIR}/war3.mpq" ] && [ ! -f "${GAMEDATA_DIR}/War3.mpq" ]; t
 fi
 
 # Defaults (overridden by optional r36h.cfg created via WC3_Config.sh).
+WC3_GFX_PRESET="low"
 WC3_FREE_CURSOR="1"
 WC3_CURSOR_SPEED="380"
 WC3_SCROLL_SPEED="1400"
 WC3_SELECTION_LIMIT="24"
-WC3_FPS_LOG="0"
+WC3_FPS_LOG="1"
 WC3_AUDIO_DRIVER="alsa"
 
 if [ -f "${CFG_FILE}" ]; then
@@ -39,6 +40,7 @@ if [ -f "${CFG_FILE}" ]; then
         k="$(echo "$k" | tr -d ' \t\r')"
         v="$(echo "$v" | tr -d ' \t\r"')"
         case "$k" in
+            WC3_GFX_PRESET)      [ -n "$v" ] && WC3_GFX_PRESET="$v" ;;
             WC3_FREE_CURSOR)     [ -n "$v" ] && WC3_FREE_CURSOR="$v" ;;
             WC3_CURSOR_SPEED)    [ -n "$v" ] && WC3_CURSOR_SPEED="$v" ;;
             WC3_SCROLL_SPEED)    [ -n "$v" ] && WC3_SCROLL_SPEED="$v" ;;
@@ -83,11 +85,56 @@ fi
     echo "ARGS=$*"
 } > "${LOG_FILE}"
 
+GFX_ARGS=()
+case "${WC3_GFX_PRESET}" in
+    low)
+        GFX_ARGS=(
+            +set r_unit_shadows 0
+            +set r_lights 0
+            +set r_particles 0
+            +set r_occlusion 0
+            +set r_texture_quality 0
+            +set r_anim_quality 0
+            +set r_model_detail 0
+            +set r_vsync 0
+            +set r_render_scale 75
+        )
+        ;;
+    med)
+        GFX_ARGS=(
+            +set r_unit_shadows 0
+            +set r_lights 1
+            +set r_particles 1
+            +set r_occlusion 0
+            +set r_texture_quality 1
+            +set r_anim_quality 1
+            +set r_model_detail 1
+            +set r_vsync 0
+            +set r_render_scale 100
+        )
+        ;;
+    high)
+        GFX_ARGS=(
+            +set r_unit_shadows 1
+            +set r_lights 2
+            +set r_particles 2
+            +set r_occlusion 1
+            +set r_texture_quality 2
+            +set r_anim_quality 2
+            +set r_model_detail 2
+            +set r_vsync 0
+            +set r_render_scale 100
+        )
+        ;;
+esac
+
 COMMON_ARGS=(
+    "${GFX_ARGS[@]}"
     +set cl_gamepad_free_cursor "${WC3_FREE_CURSOR}"
     +set cl_gamepad_menu_cursor_speed "${WC3_CURSOR_SPEED}"
     +set cl_camera_scroll_speed "${WC3_SCROLL_SPEED}"
     +set wc3_selection_limit "${WC3_SELECTION_LIMIT}"
+    +set scr_showfps 1
 )
 
 if [ "$#" -gt 0 ]; then

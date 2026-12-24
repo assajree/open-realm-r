@@ -1204,6 +1204,18 @@ static void CL_GamepadWebFrame(void) {
 }
 #endif
 
+static void CL_GamepadMoveCursor(float dt) {
+    float speed = Cvar_Value("cl_gamepad_menu_cursor_speed", 600);
+    if (!gamepad.y && !SCR_GamepadRadialActive() && !gamepad.left_stick_neutral_required &&
+        (gamepad.lx || gamepad.ly) && dt > 0.0f) {
+        size2_t const win = re.GetWindowSize();
+        mouse.origin.x = MIN(win.width - 1.0f, MAX(0.0f, mouse.origin.x + gamepad.lx * dt * speed));
+        mouse.origin.y = MIN(win.height - 1.0f, MAX(0.0f, mouse.origin.y + gamepad.ly * dt * speed));
+        CL_UpdateHover(mouse.origin.x, mouse.origin.y);
+        CL_GamepadDispatchPointer(SDL_MOUSEMOTION, 0, (int)mouse.origin.x, (int)mouse.origin.y);
+    }
+}
+
 static void CL_GamepadFrame(float dt) {
 #ifdef __EMSCRIPTEN__
     if (!Cvar_Integer("cl_gamepad", 0)) {
@@ -1256,14 +1268,7 @@ static void CL_GamepadFrame(float dt) {
     }
     if (SCR_GamepadRadialActive()) SCR_GamepadRadialSetAxis(gamepad.lx, gamepad.ly);
     if (CL_GamepadModal()) {
-        float speed = Cvar_Value("cl_gamepad_menu_cursor_speed", 600);
-        if (!gamepad.y && !SCR_GamepadRadialActive() && !gamepad.left_stick_neutral_required &&
-            (gamepad.lx || gamepad.ly) && dt > 0.0f) {
-            size2_t const win = re.GetWindowSize();
-            mouse.origin.x = MIN(win.width - 1.0f, MAX(0.0f, mouse.origin.x + gamepad.lx * dt * speed));
-            mouse.origin.y = MIN(win.height - 1.0f, MAX(0.0f, mouse.origin.y + gamepad.ly * dt * speed));
-            CL_GamepadDispatchPointer(SDL_MOUSEMOTION, 0, (int)mouse.origin.x, (int)mouse.origin.y);
-        }
+        CL_GamepadMoveCursor(dt);
         return;
     }
     if (gamepad.status_panel_mode || gamepad.build_queue_mode) {
@@ -1291,21 +1296,13 @@ static void CL_GamepadFrame(float dt) {
         }
         return;
     }
+    if (Cvar_Integer("cl_gamepad_free_cursor", 0) && !SCR_GamepadRadialActive()) {
+        CL_GamepadMoveCursor(dt);
+    }
     if (!CL_GameplayInputReady() && !SCR_GamepadRadialActive()) return;
     CL_GamepadPaintFrame();
     if (dt > 0) {
-        if (Cvar_Integer("cl_gamepad_free_cursor", 0)) {
-            float speed = Cvar_Value("cl_gamepad_menu_cursor_speed", 600);
-            if (!gamepad.y && !SCR_GamepadRadialActive() && !gamepad.left_stick_neutral_required &&
-                (gamepad.lx || gamepad.ly)) {
-                size2_t const win = re.GetWindowSize();
-                mouse.origin.x = MIN(win.width - 1.0f, MAX(0.0f, mouse.origin.x + gamepad.lx * dt * speed));
-                mouse.origin.y = MIN(win.height - 1.0f, MAX(0.0f, mouse.origin.y + gamepad.ly * dt * speed));
-                CL_UpdateHover(mouse.origin.x, mouse.origin.y);
-                CL_GamepadDispatchPointer(SDL_MOUSEMOTION, 0, (int)mouse.origin.x, (int)mouse.origin.y);
-            }
-            return;
-        }
+        if (Cvar_Integer("cl_gamepad_free_cursor", 0)) return;
         /* Coalesce analog zoom changes; avoid sending one tiny camera packet
          * every display frame while the stick is held off centre. */
         if (!SCR_GamepadRadialActive())
@@ -1454,10 +1451,11 @@ static void CL_InputFrame(void) {
     input.last_ms = now;
     if (!CL_GameplayInputReady()) {
         if (!gamepad_unready_reset) {
-            float const lx = gamepad.lx, ly = gamepad.ly;
-            bool const keep_cursor_axis = input.focus && CL_GamepadModal();
+            float const lx = gamepad.lx, ly = gamepad.ly, rx = gamepad.rx, ry = gamepad.ry;
+            bool const keep_cursor_axis = input.focus &&
+                (CL_GamepadModal() || Cvar_Integer("cl_gamepad_free_cursor", 0));
             CL_ResetInput();
-            if (keep_cursor_axis) { gamepad.lx = lx; gamepad.ly = ly; }
+            if (keep_cursor_axis) { gamepad.lx = lx; gamepad.ly = ly; gamepad.rx = rx; gamepad.ry = ry; }
             gamepad_unready_reset = true;
         }
         CL_GamepadFrame(msec / 1000.0f);
